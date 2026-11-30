@@ -232,7 +232,99 @@ func _build_world() -> void:
 	second_flag_mesh = _box("راية القلعة الثانية", Vector3(0, 4.4, -48), Vector3(0.16, 3.2, 0.16), Color(0.24, 0.2, 0.16))
 	var second_banner := _box("راية الزعيم", Vector3(0.85, 5.3, -48), Vector3(1.7, 1.0, 0.12), Color(0.25, 0.16, 0.55))
 	second_flag_mesh = second_banner
+	_build_battlefield_environment()
 	_set_message("اهزم الحراس الثلاثة ثم اقترب من راية القلعة الأولى")
+
+func _build_battlefield_environment() -> void:
+	# تحصينات حجرية مسننة تضيف عمقاً بصرياً إلى أسوار القلعتين.
+	for z in [-18.0, -56.0]:
+		var wall_width := 30.0 if z == -18.0 else 26.0
+		var half_width := wall_width * 0.5
+		var step := 2.2
+		var x := -half_width + 1.0
+		while x < half_width - 0.5:
+			_box("شرفة حجرية مسننة", Vector3(x, 6.55, z), Vector3(0.9, 0.9, 1.35), Color(0.43, 0.43, 0.41))
+			x += step
+	# كتل حجرية بارزة وتفاصيل عند قواعد الأبراج.
+	for z in [-18.0, -56.0]:
+		for x in [-10.0, -5.0, 5.0, 10.0]:
+			_box("دعامة سور حجرية", Vector3(x, 2.8, z + 0.72), Vector3(1.1, 5.5, 0.45), Color(0.39, 0.39, 0.37))
+	# طريق حجري متدرج بين القلعتين.
+	for z in [-20.0, -24.0, -28.0, -32.0, -36.0, -40.0, -44.0, -48.0]:
+		for x in [-1.8, 0.0, 1.8]:
+			var slab := _mesh_box(Vector3(x, 0.035, z), Vector3(1.65, 0.12, 2.8), Color(0.43, 0.42, 0.39))
+			slab.rotation.y = randf_range(-0.035, 0.035)
+			add_child(slab)
+	# تلال بعيدة تكسر الأفق المسطح وتؤطر ساحة القتال.
+	for hill in [
+		[Vector3(-29, -1.5, -12), Vector3(18, 8, 24)],
+		[Vector3(30, -1.8, -28), Vector3(22, 10, 30)],
+		[Vector3(-27, -1.8, -48), Vector3(20, 11, 26)],
+		[Vector3(28, -1.5, -58), Vector3(22, 9, 28)]
+	]:
+		var mound := _mesh_sphere(hill[0], 1.0, Color(0.24, 0.30, 0.23))
+		mound.scale = hill[1]
+		add_child(mound)
+	# أشجار متناثرة على أطراف الميدان بعيداً عن مسار المحارب.
+	for p in [
+		Vector3(-18, 0, 2), Vector3(19, 0, -3), Vector3(-20, 0, -12),
+		Vector3(20, 0, -17), Vector3(-19, 0, -27), Vector3(19, 0, -31),
+		Vector3(-20, 0, -42), Vector3(20, 0, -46), Vector3(-18, 0, -57),
+		Vector3(19, 0, -60)
+	]:
+		_add_battle_tree(p)
+	# صخور وأنقاض حول الطريق وأطراف الأسوار.
+	for p in [
+		Vector3(-8, 0, -4), Vector3(9, 0, -9), Vector3(-11, 0, -16),
+		Vector3(10, 0, -21), Vector3(-9, 0, -26), Vector3(11, 0, -33),
+		Vector3(-10, 0, -39), Vector3(9, 0, -45), Vector3(-8, 0, -51),
+		Vector3(10, 0, -58), Vector3(-16, 0, -7), Vector3(16, 0, -37)
+	]:
+		_add_battle_rock(p)
+	# مشاعل عند مداخل القلاع لإضاءة البوابات.
+	_add_battle_torch(Vector3(-3.8, 0, -16.4))
+	_add_battle_torch(Vector3(3.8, 0, -16.4))
+	_add_battle_torch(Vector3(-3.8, 0, -54.4))
+	_add_battle_torch(Vector3(3.8, 0, -54.4))
+
+func _add_battle_tree(pos: Vector3) -> void:
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.22
+	trunk.bottom_radius = 0.38
+	trunk.height = 3.2
+	var trunk_mesh := MeshInstance3D.new()
+	trunk_mesh.mesh = trunk
+	trunk_mesh.position = pos + Vector3(0, 1.6, 0)
+	trunk_mesh.material_override = _mat(Color(0.25, 0.16, 0.09))
+	add_child(trunk_mesh)
+	for canopy in [Vector3(0, 3.5, 0), Vector3(-0.65, 3.0, 0.1), Vector3(0.6, 3.0, -0.1)]:
+		var leaves := _mesh_sphere(pos + canopy, 1.15, Color(0.16, 0.28, 0.16))
+		leaves.scale = Vector3(1.0, 1.25, 1.0)
+		add_child(leaves)
+
+func _add_battle_rock(pos: Vector3) -> void:
+	var rock := _mesh_sphere(pos + Vector3(0, 0.45, 0), 1.0, Color(0.31, 0.31, 0.29))
+	rock.scale = Vector3(randf_range(0.55, 1.25), randf_range(0.35, 0.8), randf_range(0.55, 1.1))
+	rock.rotation.y = randf_range(0.0, TAU)
+	add_child(rock)
+
+func _add_battle_torch(pos: Vector3) -> void:
+	var post := CylinderMesh.new()
+	post.top_radius = 0.09
+	post.bottom_radius = 0.14
+	post.height = 2.0
+	var post_mesh := MeshInstance3D.new()
+	post_mesh.mesh = post
+	post_mesh.position = pos + Vector3(0, 1.0, 0)
+	post_mesh.material_override = _mat(Color(0.20, 0.13, 0.08))
+	add_child(post_mesh)
+	var flame := _mesh_sphere(pos + Vector3(0, 2.15, 0), 0.22, Color(1.0, 0.48, 0.12))
+	var flame_material := _mat(Color(1.0, 0.35, 0.06))
+	flame_material.emission_enabled = true
+	flame_material.emission = Color(1.0, 0.22, 0.03)
+	flame_material.emission_energy_multiplier = 2.0
+	flame.material_override = flame_material
+	add_child(flame)
 
 func _tower(pos: Vector3) -> void:
 	_box("برج حجري", pos, Vector3(3.6, 8, 3.6), Color(0.42, 0.42, 0.4))
