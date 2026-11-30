@@ -8,6 +8,7 @@ var attack_cooldown := 0.0
 var message_label: Label
 var health_label: Label
 var move_axis := 0.0
+var forward_touch := 0.0
 var jump_requested := false
 var attack_requested := false
 var health := 100
@@ -53,7 +54,7 @@ func _physics_process(delta: float) -> void:
 	var right := camera_pivot.global_basis.x
 	right.y = 0
 	right = right.normalized()
-	var direction := (right * axis + forward * _forward_axis()).normalized()
+	var direction := (right * axis + forward * clampf(_forward_axis() + forward_touch, -1.0, 1.0)).normalized()
 	player.velocity.x = direction.x * SPEED
 	player.velocity.z = direction.z * SPEED
 	if direction.length() > 0.1:
@@ -152,6 +153,7 @@ func _build_enemies() -> void:
 		enemy.position = Vector3(randf_range(-5, 5), 0, z)
 		enemy.set_meta("alive", true)
 		enemy.set_meta("hp", 2)
+		enemy.set_meta("attack_timer", 0.0)
 		enemy.add_child(_mesh_box(Vector3(0, 1.0, 0), Vector3(0.8, 1.2, 0.5), Color(0.55, 0.13, 0.12)))
 		enemy.add_child(_mesh_sphere(Vector3(0, 1.85, 0), 0.32, Color(0.68, 0.45, 0.32)))
 		enemy.add_child(_mesh_box(Vector3(0, 2.08, 0), Vector3(0.8, 0.2, 0.6), Color(0.25, 0.25, 0.28)))
@@ -166,6 +168,8 @@ func _build_enemies() -> void:
 
 func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 	var distance := enemy.global_position.distance_to(player.global_position)
+	var attack_timer := maxf(0.0, float(enemy.get_meta("attack_timer", 0.0)) - delta)
+	enemy.set_meta("attack_timer", attack_timer)
 	if distance < 10.0 and distance > 1.8:
 		var dir := (player.global_position - enemy.global_position).normalized()
 		enemy.velocity.x = dir.x * 1.5
@@ -174,6 +178,14 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 	elif distance <= 1.8:
 		enemy.velocity.x = 0
 		enemy.velocity.z = 0
+		if attack_timer <= 0.0 and health > 0:
+			health = maxi(0, health - 10)
+			enemy.set_meta("attack_timer", 1.2)
+			if health <= 0:
+				_set_message("سقط المحارب! اضغط إعادة المحاولة للبدء من جديد")
+			else:
+				_set_message("تعرضت لضربة! ابتعد عن الحراس")
+			_update_hud()
 
 func _try_attack() -> void:
 	if attack_cooldown > 0.0 or player == null:
@@ -236,8 +248,11 @@ func _build_hud() -> void:
 	layer.add_child(controls)
 	_add_button(controls, "◀", func(): move_axis = -1.0, func(): move_axis = 0.0)
 	_add_button(controls, "▶", func(): move_axis = 1.0, func(): move_axis = 0.0)
+	_add_button(controls, "▲", func(): forward_touch = 1.0, func(): forward_touch = 0.0)
+	_add_button(controls, "▼", func(): forward_touch = -1.0, func(): forward_touch = 0.0)
 	_add_button(controls, "قفز", func(): jump_requested = true, func(): pass)
 	_add_button(controls, "⚔ هجوم", func(): attack_requested = true, func(): pass)
+	_add_button(controls, "إعادة", func(): get_tree().reload_current_scene(), func(): pass)
 
 func _add_button(parent: Control, title: String, down: Callable, up: Callable) -> void:
 	var button := Button.new()
