@@ -23,6 +23,12 @@ var sword_flash: MeshInstance3D
 var camera_node: Camera3D
 var camera_shake_time := 0.0
 var camera_shake_power := 0.0
+var left_leg_pivot: Node3D
+var right_leg_pivot: Node3D
+var left_arm_pivot: Node3D
+var right_arm_pivot: Node3D
+var player_body_mesh: MeshInstance3D
+var walk_time := 0.0
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -88,6 +94,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = JUMP_VELOCITY
 	jump_requested = false
 	player.move_and_slide()
+	_animate_player(delta)
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
 			_enemy_turn(enemy, delta)
@@ -159,18 +166,22 @@ func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "المحارب"
 	add_child(player)
-	var body := _mesh_box(Vector3(0, 1.1, 0), Vector3(0.75, 1.2, 0.42), Color(0.12, 0.27, 0.43))
-	player.add_child(body)
+	player_body_mesh = _mesh_box(Vector3(0, 1.1, 0), Vector3(0.75, 1.2, 0.42), Color(0.12, 0.27, 0.43))
+	player.add_child(player_body_mesh)
 	var head := _mesh_sphere(Vector3(0, 1.95, 0), 0.34, Color(0.72, 0.49, 0.34))
 	player.add_child(head)
 	var helmet := _mesh_box(Vector3(0, 2.2, 0), Vector3(0.75, 0.22, 0.55), Color(0.72, 0.57, 0.25))
 	player.add_child(helmet)
 	# تفاصيل درع المحارب وأطرافه
 	player.add_child(_mesh_box(Vector3(0, 1.42, -0.23), Vector3(0.52, 0.42, 0.08), Color(0.78, 0.59, 0.22)))
-	player.add_child(_mesh_box(Vector3(-0.48, 1.18, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43)))
-	player.add_child(_mesh_box(Vector3(0.48, 1.18, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43)))
-	player.add_child(_mesh_box(Vector3(-0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
-	player.add_child(_mesh_box(Vector3(0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
+	left_arm_pivot = _make_limb_pivot(Vector3(-0.48, 1.55, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43))
+	player.add_child(left_arm_pivot)
+	right_arm_pivot = _make_limb_pivot(Vector3(0.48, 1.55, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43))
+	player.add_child(right_arm_pivot)
+	left_leg_pivot = _make_limb_pivot(Vector3(-0.2, 0.7, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28))
+	player.add_child(left_leg_pivot)
+	right_leg_pivot = _make_limb_pivot(Vector3(0.2, 0.7, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28))
+	player.add_child(right_leg_pivot)
 	sword_mesh = _mesh_box(Vector3(0.62, 1.25, -0.1), Vector3(0.12, 1.25, 0.12), Color(0.78, 0.83, 0.88))
 	player.add_child(sword_mesh)
 	sword_hilt = _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
@@ -241,6 +252,33 @@ func _build_enemies() -> void:
 		collider.position.y = 1.0
 		enemy.add_child(collider)
 		enemies.append(enemy)
+
+func _make_limb_pivot(pos: Vector3, limb_size: Vector3, limb_color: Color) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = pos
+	var limb := _mesh_box(Vector3(0, -limb_size.y * 0.5, 0), limb_size, limb_color)
+	pivot.add_child(limb)
+	return pivot
+
+func _animate_player(delta: float) -> void:
+	if player == null:
+		return
+	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	var moving := horizontal_speed > 0.25 and player.is_on_floor()
+	if moving:
+		walk_time += delta * (10.0 if horizontal_speed > SPEED * 0.75 else 6.5)
+		var stride := sin(walk_time) * (0.62 if horizontal_speed > SPEED * 0.75 else 0.38)
+		left_leg_pivot.rotation.x = stride
+		right_leg_pivot.rotation.x = -stride
+		left_arm_pivot.rotation.x = -stride * 0.65
+		right_arm_pivot.rotation.x = stride * 0.65
+		player_body_mesh.position.y = 1.1 + absf(sin(walk_time * 2.0)) * 0.045
+	else:
+		left_leg_pivot.rotation.x = lerpf(left_leg_pivot.rotation.x, 0.0, delta * 9.0)
+		right_leg_pivot.rotation.x = lerpf(right_leg_pivot.rotation.x, 0.0, delta * 9.0)
+		left_arm_pivot.rotation.x = lerpf(left_arm_pivot.rotation.x, 0.0, delta * 9.0)
+		right_arm_pivot.rotation.x = lerpf(right_arm_pivot.rotation.x, 0.0, delta * 9.0)
+		player_body_mesh.position.y = lerpf(player_body_mesh.position.y, 1.1, delta * 9.0)
 
 func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 	var distance := enemy.global_position.distance_to(player.global_position)
