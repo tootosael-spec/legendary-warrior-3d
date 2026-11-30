@@ -135,6 +135,12 @@ func _build_player() -> void:
 	player.add_child(head)
 	var helmet := _mesh_box(Vector3(0, 2.2, 0), Vector3(0.75, 0.22, 0.55), Color(0.72, 0.57, 0.25))
 	player.add_child(helmet)
+	# تفاصيل درع المحارب وأطرافه
+	player.add_child(_mesh_box(Vector3(0, 1.42, -0.23), Vector3(0.52, 0.42, 0.08), Color(0.78, 0.59, 0.22)))
+	player.add_child(_mesh_box(Vector3(-0.48, 1.18, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43)))
+	player.add_child(_mesh_box(Vector3(0.48, 1.18, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43)))
+	player.add_child(_mesh_box(Vector3(-0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
+	player.add_child(_mesh_box(Vector3(0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
 	var sword := _mesh_box(Vector3(0.62, 1.25, -0.1), Vector3(0.12, 1.25, 0.12), Color(0.78, 0.83, 0.88))
 	player.add_child(sword)
 	var hilt := _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
@@ -160,6 +166,8 @@ func _build_enemies() -> void:
 		enemy.add_child(_mesh_box(Vector3(0, 1.0, 0), Vector3(0.8, 1.2, 0.5), Color(0.55, 0.13, 0.12)))
 		enemy.add_child(_mesh_sphere(Vector3(0, 1.85, 0), 0.32, Color(0.68, 0.45, 0.32)))
 		enemy.add_child(_mesh_box(Vector3(0, 2.08, 0), Vector3(0.8, 0.2, 0.6), Color(0.25, 0.25, 0.28)))
+		enemy.add_child(_mesh_box(Vector3(0.58, 1.15, -0.08), Vector3(0.12, 1.0, 0.12), Color(0.68, 0.72, 0.78)))
+		enemy.add_child(_mesh_box(Vector3(-0.55, 1.0, 0), Vector3(0.18, 0.75, 0.48), Color(0.32, 0.35, 0.38)))
 		var collider := CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = 0.42
@@ -238,16 +246,18 @@ func _build_hud() -> void:
 	message_label.text = "اقتحم القلعة!"
 	message_label.add_theme_font_size_override("font_size", 18)
 	panel.add_child(message_label)
-	var controls := HBoxContainer.new()
-	controls.anchor_left = 0.0
+	var controls := GridContainer.new()
+	controls.columns = 4
+	controls.anchor_left = 0.5
 	controls.anchor_top = 1.0
-	controls.anchor_right = 1.0
+	controls.anchor_right = 0.5
 	controls.anchor_bottom = 1.0
-	controls.offset_left = 18
-	controls.offset_top = -100
-	controls.offset_right = -18
-	controls.offset_bottom = -18
-	controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	controls.offset_left = -176
+	controls.offset_top = -150
+	controls.offset_right = 176
+	controls.offset_bottom = -12
+	controls.add_theme_constant_override("h_separation", 6)
+	controls.add_theme_constant_override("v_separation", 6)
 	layer.add_child(controls)
 	_add_button(controls, "◀", func(): move_axis = -1.0, func(): move_axis = 0.0)
 	_add_button(controls, "▶", func(): move_axis = 1.0, func(): move_axis = 0.0)
@@ -260,7 +270,7 @@ func _build_hud() -> void:
 func _add_button(parent: Control, title: String, down: Callable, up: Callable) -> void:
 	var button := Button.new()
 	button.text = title
-	button.custom_minimum_size = Vector2(125, 76)
+	button.custom_minimum_size = Vector2(82, 58)
 	button.add_theme_font_size_override("font_size", 22)
 	parent.add_child(button)
 	button.button_down.connect(down)
