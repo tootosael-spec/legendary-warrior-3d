@@ -490,6 +490,14 @@ func _build_enemy_armor(enemy: CharacterBody3D, armor_color: Color, is_boss: boo
 		enemy.add_child(arm)
 		var leg := _make_limb_pivot(Vector3(side * 0.19, 0.68, 0), Vector3(0.23, 0.68, 0.28), Color(0.25, 0.27, 0.30))
 		enemy.add_child(leg)
+		if side < 0.0:
+			enemy.set_meta("left_arm", arm)
+			enemy.set_meta("left_leg", leg)
+		else:
+			enemy.set_meta("right_arm", arm)
+			enemy.set_meta("right_leg", leg)
+		enemy.set_meta("anim_time", 0.0)
+		enemy.set_meta("attack_anim", false)
 	# سيف ودرع للحارس، وسيف أعرض للزعيم.
 	var sword_length := 1.35 if is_boss else 1.05
 	enemy.add_child(_mesh_box(Vector3(0.60, 1.15, -0.12), Vector3(0.11, sword_length, 0.10), Color(0.76, 0.80, 0.84)))
@@ -551,11 +559,23 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 		enemy.velocity.x = dir.x * 1.5
 		enemy.velocity.z = dir.z * 1.5
 		enemy.move_and_slide()
+		var anim_time := float(enemy.get_meta("anim_time", 0.0)) + delta * 7.0
+		enemy.set_meta("anim_time", anim_time)
+		var stride := sin(anim_time) * 0.38
+		var left_leg: Node3D = enemy.get_meta("left_leg")
+		var right_leg: Node3D = enemy.get_meta("right_leg")
+		var left_arm: Node3D = enemy.get_meta("left_arm")
+		var right_arm: Node3D = enemy.get_meta("right_arm")
+		left_leg.rotation.x = stride
+		right_leg.rotation.x = -stride
+		left_arm.rotation.x = -stride * 0.55
+		right_arm.rotation.x = stride * 0.55
 	elif distance <= 1.8:
 		enemy.velocity.x = 0
 		enemy.velocity.z = 0
 		if attack_timer <= 0.0 and health > 0:
 			var incoming_damage := 20 if enemy.get_meta("boss", false) else 10
+			_animate_enemy_attack(enemy)
 			if is_blocking:
 				incoming_damage = maxi(1, int(ceil(float(incoming_damage) * 0.25)))
 				_play_shield_sound()
@@ -569,6 +589,16 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 			else:
 				_set_message("تعرضت لضربة! ابتعد عن الحراس")
 			_update_hud()
+
+func _animate_enemy_attack(enemy: CharacterBody3D) -> void:
+	if enemy.get_meta("attack_anim", false):
+		return
+	enemy.set_meta("attack_anim", true)
+	var arm: Node3D = enemy.get_meta("right_arm")
+	var attack_tween := create_tween()
+	attack_tween.tween_property(arm, "rotation", Vector3(-1.0, 0, -0.18), 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	attack_tween.tween_property(arm, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	attack_tween.tween_callback(func(): enemy.set_meta("attack_anim", false) if is_instance_valid(enemy) else null)
 
 func _try_attack() -> void:
 	if attack_cooldown > 0.0 or player == null:
@@ -590,10 +620,16 @@ func _try_attack() -> void:
 	if is_instance_valid(sword_mesh) and is_instance_valid(sword_hilt):
 		var swing := create_tween()
 		swing.set_parallel(true)
-		swing.tween_property(sword_mesh, "rotation_degrees", Vector3(0, 0, -75), 0.12)
-		swing.tween_property(sword_hilt, "rotation_degrees", Vector3(0, 0, -75), 0.12)
-		swing.chain().tween_property(sword_mesh, "rotation_degrees", Vector3.ZERO, 0.2)
-		swing.parallel().tween_property(sword_hilt, "rotation_degrees", Vector3.ZERO, 0.2)
+		swing.tween_property(sword_mesh, "rotation_degrees", Vector3(0, 0, -105), 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		swing.tween_property(sword_hilt, "rotation_degrees", Vector3(0, 0, -105), 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		swing.tween_property(right_arm_pivot, "rotation", Vector3(-0.85, 0, -0.28), 0.11)
+		swing.tween_property(player_body_mesh, "rotation", Vector3(0.08, 0.18, 0), 0.11)
+		swing.chain().tween_property(sword_mesh, "rotation_degrees", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		swing.parallel().tween_property(sword_hilt, "rotation_degrees", Vector3.ZERO, 0.22)
+		swing.parallel().tween_property(right_arm_pivot, "rotation", Vector3.ZERO, 0.22)
+		swing.parallel().tween_property(player_body_mesh, "rotation", Vector3.ZERO, 0.22)
+		swing.parallel().tween_property(left_arm_pivot, "rotation", Vector3(0.18, 0, 0.12), 0.12)
+		swing.chain().tween_property(left_arm_pivot, "rotation", Vector3.ZERO, 0.22)
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
 			if player.global_position.distance_to(enemy.global_position) < 3.0:
