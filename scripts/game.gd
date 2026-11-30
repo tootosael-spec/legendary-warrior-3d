@@ -9,6 +9,7 @@ var message_label: Label
 var health_label: Label
 var stamina_label: Label
 var stamina_bar: ProgressBar
+var stamina_fill_style: StyleBoxFlat
 var move_axis := 0.0
 var forward_touch := 0.0
 var jump_requested := false
@@ -442,6 +443,12 @@ func _build_hud() -> void:
 	stamina_bar.value = stamina
 	stamina_bar.show_percentage = false
 	stamina_bar.custom_minimum_size = Vector2(220, 16)
+	stamina_fill_style = StyleBoxFlat.new()
+	stamina_fill_style.bg_color = Color(0.12, 0.72, 0.42)
+	stamina_bar.add_theme_stylebox_override("fill", stamina_fill_style)
+	var stamina_background := StyleBoxFlat.new()
+	stamina_background.bg_color = Color(0.12, 0.14, 0.18)
+	stamina_bar.add_theme_stylebox_override("background", stamina_background)
 	panel.add_child(stamina_bar)
 	var controls := GridContainer.new()
 	controls.columns = 4
@@ -479,8 +486,19 @@ func _update_hud() -> void:
 		health_label.text = "❤️ صحة المحارب: %d" % health
 	if stamina_bar:
 		stamina_bar.value = stamina
+		if stamina <= 25.0:
+			stamina_fill_style.bg_color = Color(0.95, 0.18, 0.16)
+		elif stamina <= 50.0:
+			stamina_fill_style.bg_color = Color(1.0, 0.68, 0.12)
+		else:
+			stamina_fill_style.bg_color = Color(0.12, 0.72, 0.42)
 	if stamina_label:
-		stamina_label.text = "⚡ الطاقة: %d / 100" % int(round(stamina))
+		if stamina <= 25.0:
+			stamina_label.text = "⚠ طاقة منخفضة: %d / 100" % int(round(stamina))
+		elif stamina <= 50.0:
+			stamina_label.text = "⚡ الطاقة متوسطة: %d / 100" % int(round(stamina))
+		else:
+			stamina_label.text = "⚡ الطاقة: %d / 100" % int(round(stamina))
 	if message_label and not captured and _all_enemies_defeated():
 		message_label.text = "كل الحراس سقطوا! اقترب من راية القلعة."
 
