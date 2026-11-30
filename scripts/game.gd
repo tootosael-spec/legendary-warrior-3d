@@ -14,6 +14,8 @@ var attack_requested := false
 var health := 100
 var captured := false
 var flag_mesh: MeshInstance3D
+var sword_mesh: MeshInstance3D
+var sword_hilt: MeshInstance3D
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -141,10 +143,10 @@ func _build_player() -> void:
 	player.add_child(_mesh_box(Vector3(0.48, 1.18, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43)))
 	player.add_child(_mesh_box(Vector3(-0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
 	player.add_child(_mesh_box(Vector3(0.2, 0.35, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28)))
-	var sword := _mesh_box(Vector3(0.62, 1.25, -0.1), Vector3(0.12, 1.25, 0.12), Color(0.78, 0.83, 0.88))
-	player.add_child(sword)
-	var hilt := _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
-	player.add_child(hilt)
+	sword_mesh = _mesh_box(Vector3(0.62, 1.25, -0.1), Vector3(0.12, 1.25, 0.12), Color(0.78, 0.83, 0.88))
+	player.add_child(sword_mesh)
+	sword_hilt = _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
+	player.add_child(sword_hilt)
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.42
@@ -202,6 +204,14 @@ func _try_attack() -> void:
 	if attack_cooldown > 0.0 or player == null:
 		return
 	attack_cooldown = 0.55
+	# حركة ضربة سيف مرئية ثم عودة السيف لوضع الاستعداد
+	if is_instance_valid(sword_mesh) and is_instance_valid(sword_hilt):
+		var swing := create_tween()
+		swing.set_parallel(true)
+		swing.tween_property(sword_mesh, "rotation_degrees", Vector3(0, 0, -75), 0.12)
+		swing.tween_property(sword_hilt, "rotation_degrees", Vector3(0, 0, -75), 0.12)
+		swing.chain().tween_property(sword_mesh, "rotation_degrees", Vector3.ZERO, 0.2)
+		swing.parallel().tween_property(sword_hilt, "rotation_degrees", Vector3.ZERO, 0.2)
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
 			if player.global_position.distance_to(enemy.global_position) < 3.0:
