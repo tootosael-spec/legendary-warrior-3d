@@ -344,14 +344,38 @@ func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "المحارب"
 	add_child(player)
-	player_body_mesh = _mesh_box(Vector3(0, 1.1, 0), Vector3(0.75, 1.2, 0.42), Color(0.12, 0.27, 0.43))
+	# جذع مدرع بانحناءة بشرية بدلاً من كتلة مكعبة.
+	var torso_shape := CapsuleMesh.new()
+	torso_shape.radius = 0.37
+	torso_shape.height = 1.35
+	torso_shape.radial_segments = 12
+	player_body_mesh = MeshInstance3D.new()
+	player_body_mesh.mesh = torso_shape
+	player_body_mesh.position = Vector3(0, 1.18, 0)
+	player_body_mesh.material_override = _mat(Color(0.12, 0.24, 0.34))
 	player.add_child(player_body_mesh)
-	var head := _mesh_sphere(Vector3(0, 1.95, 0), 0.34, Color(0.72, 0.49, 0.34))
+	var head := _mesh_sphere(Vector3(0, 2.02, 0), 0.31, Color(0.72, 0.49, 0.34))
+	head.scale = Vector3(0.92, 1.08, 0.9)
 	player.add_child(head)
-	var helmet := _mesh_box(Vector3(0, 2.2, 0), Vector3(0.75, 0.22, 0.55), Color(0.72, 0.57, 0.25))
-	player.add_child(helmet)
-	# تفاصيل درع المحارب وأطرافه
-	player.add_child(_mesh_box(Vector3(0, 1.42, -0.23), Vector3(0.52, 0.42, 0.08), Color(0.78, 0.59, 0.22)))
+	player.add_child(_mesh_box(Vector3(0, 1.72, 0), Vector3(0.22, 0.28, 0.22), Color(0.65, 0.43, 0.30)))
+	# خوذة معدنية بقبة وحافة أمامية وواقي خدّين.
+	var helmet_dome := _mesh_sphere(Vector3(0, 2.27, 0.02), 0.34, Color(0.58, 0.49, 0.31))
+	helmet_dome.scale = Vector3(1.12, 0.78, 1.0)
+	player.add_child(helmet_dome)
+	player.add_child(_mesh_box(Vector3(0, 2.13, -0.25), Vector3(0.62, 0.10, 0.22), Color(0.72, 0.59, 0.34)))
+	player.add_child(_mesh_box(Vector3(-0.27, 1.94, 0.02), Vector3(0.12, 0.38, 0.2), Color(0.55, 0.46, 0.31)))
+	player.add_child(_mesh_box(Vector3(0.27, 1.94, 0.02), Vector3(0.12, 0.38, 0.2), Color(0.55, 0.46, 0.31)))
+	# صفائح صدر وخصر متدرجة تعطي الدرع طبقات واضحة.
+	player.add_child(_mesh_box(Vector3(0, 1.42, -0.285), Vector3(0.54, 0.42, 0.10), Color(0.68, 0.52, 0.25)))
+	player.add_child(_mesh_box(Vector3(0, 1.08, -0.31), Vector3(0.58, 0.16, 0.12), Color(0.48, 0.37, 0.22)))
+	player.add_child(_mesh_box(Vector3(0, 0.91, -0.22), Vector3(0.72, 0.28, 0.12), Color(0.16, 0.22, 0.29)))
+	# واقيات كتف معدنية فوق الذراعين.
+	var left_pauldron := _mesh_sphere(Vector3(-0.49, 1.73, 0), 0.29, Color(0.58, 0.51, 0.36))
+	left_pauldron.scale = Vector3(1.2, 0.72, 1.0)
+	player.add_child(left_pauldron)
+	var right_pauldron := _mesh_sphere(Vector3(0.49, 1.73, 0), 0.29, Color(0.58, 0.51, 0.36))
+	right_pauldron.scale = Vector3(1.2, 0.72, 1.0)
+	player.add_child(right_pauldron)
 	left_arm_pivot = _make_limb_pivot(Vector3(-0.48, 1.55, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43))
 	player.add_child(left_arm_pivot)
 	shield_pivot = Node3D.new()
@@ -441,8 +465,18 @@ func _build_enemies() -> void:
 func _make_limb_pivot(pos: Vector3, limb_size: Vector3, limb_color: Color) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = pos
-	var limb := _mesh_box(Vector3(0, -limb_size.y * 0.5, 0), limb_size, limb_color)
+	# أطراف أسطوانية ناعمة أقرب إلى شكل الذراع والساق البشري.
+	var capsule := CapsuleMesh.new()
+	capsule.radius = maxf(limb_size.x, limb_size.z) * 0.5
+	capsule.height = limb_size.y
+	capsule.radial_segments = 10
+	var limb := MeshInstance3D.new()
+	limb.mesh = capsule
+	limb.position.y = -limb_size.y * 0.5
+	limb.material_override = _mat(limb_color)
 	pivot.add_child(limb)
+	var joint := _mesh_sphere(Vector3(0, -limb_size.y + 0.02, 0), capsule.radius * 0.88, limb_color)
+	pivot.add_child(joint)
 	return pivot
 
 func _animate_player(delta: float) -> void:
