@@ -42,6 +42,9 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
+	if health <= 0:
+		player.velocity = Vector3.ZERO
+		return
 	var axis := move_axis
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		axis -= 1.0
