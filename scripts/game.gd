@@ -19,6 +19,10 @@ var second_flag_mesh: MeshInstance3D
 var flag_mesh: MeshInstance3D
 var sword_mesh: MeshInstance3D
 var sword_hilt: MeshInstance3D
+var sword_flash: MeshInstance3D
+var camera_node: Camera3D
+var camera_shake_time := 0.0
+var camera_shake_power := 0.0
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -33,6 +37,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	if is_instance_valid(camera_node):
+		if camera_shake_time > 0.0:
+			camera_shake_time = maxf(0.0, camera_shake_time - delta)
+			camera_node.position = Vector3(0, 5.5, 10) + Vector3(randf_range(-camera_shake_power, camera_shake_power), randf_range(-camera_shake_power, camera_shake_power), 0)
+		else:
+			camera_node.position = Vector3(0, 5.5, 10)
 	if Input.is_action_just_pressed("ui_accept"):
 		jump_requested = true
 	if Input.is_key_pressed(KEY_J) or attack_requested:
@@ -165,6 +175,14 @@ func _build_player() -> void:
 	player.add_child(sword_mesh)
 	sword_hilt = _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
 	player.add_child(sword_hilt)
+	sword_flash = _mesh_sphere(Vector3(0.62, 1.25, -0.1), 0.34, Color(0.7, 0.9, 1.0))
+	var flash_material := _mat(Color(0.55, 0.85, 1.0))
+	flash_material.emission_enabled = true
+	flash_material.emission = Color(0.35, 0.8, 1.0)
+	flash_material.emission_energy_multiplier = 3.0
+	sword_flash.material_override = flash_material
+	sword_flash.scale = Vector3.ZERO
+	player.add_child(sword_flash)
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.42
@@ -240,6 +258,7 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 			var incoming_damage := 20 if enemy.get_meta("boss", false) else 10
 			health = maxi(0, health - incoming_damage)
 			enemy.set_meta("attack_timer", 1.2)
+			_trigger_camera_shake(0.2, 0.22)
 			if health <= 0:
 				_set_message("سقط المحارب! اضغط إعادة المحاولة للبدء من جديد")
 			else:
@@ -250,6 +269,12 @@ func _try_attack() -> void:
 	if attack_cooldown > 0.0 or player == null:
 		return
 	attack_cooldown = 0.55
+	_trigger_camera_shake(0.07, 0.10)
+	if is_instance_valid(sword_flash):
+		sword_flash.scale = Vector3.ZERO
+		var flash_tween := create_tween()
+		flash_tween.tween_property(sword_flash, "scale", Vector3.ONE * 1.35, 0.08)
+		flash_tween.tween_property(sword_flash, "scale", Vector3.ZERO, 0.16)
 	# حركة ضربة سيف مرئية ثم عودة السيف لوضع الاستعداد
 	if is_instance_valid(sword_mesh) and is_instance_valid(sword_hilt):
 		var swing := create_tween()
@@ -263,6 +288,8 @@ func _try_attack() -> void:
 			if player.global_position.distance_to(enemy.global_position) < 3.0:
 				var hp: int = int(enemy.get_meta("hp")) - 1
 				enemy.set_meta("hp", hp)
+				_spawn_hit_effect(enemy.global_position + Vector3(0, 1.1, 0))
+				_trigger_camera_shake(0.14, 0.16)
 				if hp <= 0:
 					enemy.set_meta("alive", false)
 					enemy.queue_free()
@@ -275,6 +302,27 @@ func _try_attack() -> void:
 					_set_message("ضربة ناجحة! تابع الهجوم")
 				break
 
+func _trigger_camera_shake(power: float, duration: float) -> void:
+	camera_shake_power = power
+	camera_shake_time = maxf(camera_shake_time, duration)
+
+func _spawn_hit_effect(world_position: Vector3) -> void:
+	var effect := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.22
+	sphere.height = 0.44
+	effect.mesh = sphere
+	var material := _mat(Color(1.0, 0.62, 0.12))
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.32, 0.04)
+	material.emission_energy_multiplier = 2.5
+	effect.material_override = material
+	effect.position = world_position
+	add_child(effect)
+	var impact_tween := create_tween()
+	impact_tween.tween_property(effect, "scale", Vector3.ONE * 2.2, 0.12)
+	impact_tween.tween_callback(func(): effect.queue_free())
+
 func _all_enemies_defeated() -> bool:
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
@@ -285,11 +333,11 @@ func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	add_child(camera_pivot)
 	camera_pivot.position = Vector3(0, 2, 0)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0, 5.5, 10)
-	camera.rotation_degrees = Vector3(-20, 0, 0)
-	camera.current = true
-	camera_pivot.add_child(camera)
+	camera_node = Camera3D.new()
+	camera_node.position = Vector3(0, 5.5, 10)
+	camera_node.rotation_degrees = Vector3(-20, 0, 0)
+	camera_node.current = true
+	camera_pivot.add_child(camera_node)
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
