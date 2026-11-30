@@ -1,0 +1,57 @@
+name: Build Android Demo APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**.gd'
+      - '**.tscn'
+      - '**.godot'
+      - 'export_presets.cfg'
+      - '.github/workflows/android-demo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Godot 4.3.1 and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          godot-version: 4.3.1
+          use-dotnet: false
+          export-templates: true
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/LegendaryWarrior-demo.apk
+
+      - name: Upload demo APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: legendary-warrior-android-demo
+          path: build/LegendaryWarrior-demo.apk
+          if-no-files-found: error
+          retention-days: 14
