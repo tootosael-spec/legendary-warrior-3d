@@ -1,0 +1,286 @@
+extends Node3D
+
+# نموذج أولي مستقل: جميع المجسمات تُنشأ داخل Godot دون أصول خارجية.
+var player: CharacterBody3D
+var enemies: Array[CharacterBody3D] = []
+var camera_pivot: Node3D
+var attack_cooldown := 0.0
+var message_label: Label
+var health_label: Label
+var move_axis := 0.0
+var jump_requested := false
+var attack_requested := false
+var health := 100
+var captured := false
+var flag_mesh: MeshInstance3D
+
+const SPEED := 6.0
+const JUMP_VELOCITY := 7.5
+const GRAVITY := 20.0
+
+func _ready() -> void:
+	_build_world()
+	_build_player()
+	_build_enemies()
+	_build_camera()
+	_build_hud()
+
+func _process(delta: float) -> void:
+	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	if Input.is_action_just_pressed("ui_accept"):
+		jump_requested = true
+	if Input.is_key_pressed(KEY_J) or attack_requested:
+		_try_attack()
+		attack_requested = false
+	if not captured and _all_enemies_defeated() and player.global_position.distance_to(Vector3(0, 0, -13)) < 4.0:
+		captured = true
+		flag_mesh.material_override = _mat(Color(0.95, 0.72, 0.12))
+		_set_message("🏆 سيطرت على القلعة! انتصار المحارب الأسطوري")
+	_update_hud()
+
+func _physics_process(delta: float) -> void:
+	if player == null:
+		return
+	var axis := move_axis
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		axis -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		axis += 1.0
+	axis = clampf(axis, -1.0, 1.0)
+	var forward := -camera_pivot.global_basis.z
+	forward.y = 0
+	forward = forward.normalized()
+	var right := camera_pivot.global_basis.x
+	right.y = 0
+	right = right.normalized()
+	var direction := (right * axis + forward * _forward_axis()).normalized()
+	player.velocity.x = direction.x * SPEED
+	player.velocity.z = direction.z * SPEED
+	if direction.length() > 0.1:
+		player.rotation.y = atan2(-direction.x, -direction.z)
+	if not player.is_on_floor():
+		player.velocity.y -= GRAVITY * delta
+	elif jump_requested:
+		player.velocity.y = JUMP_VELOCITY
+	jump_requested = false
+	player.move_and_slide()
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
+			_enemy_turn(enemy, delta)
+	camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.6, 0), 5.0 * delta)
+
+func _forward_axis() -> float:
+	var v := 0.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		v += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		v -= 1.0
+	return v
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.65, 0.72, 0.82)
+	environment.ambient_light_energy = 0.8
+	env.environment = environment
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, -30, 0)
+	sun.light_energy = 1.35
+	add_child(sun)
+	_box("أرض ساحة القلعة", Vector3(0, -0.55, -5), Vector3(42, 1, 42), Color(0.32, 0.38, 0.27))
+	# الجدران والأبراج والبوابة
+	_box("السور الخلفي", Vector3(0, 3, -18), Vector3(30, 6, 1.2), Color(0.48, 0.47, 0.43))
+	_box("السور الأيسر", Vector3(-15, 3, -5), Vector3(1.2, 6, 26), Color(0.48, 0.47, 0.43))
+	_box("السور الأيمن", Vector3(15, 3, -5), Vector3(1.2, 6, 26), Color(0.48, 0.47, 0.43))
+	for x in [-14.0, -7.0, 0.0, 7.0, 14.0]:
+		_box("شرفة السور", Vector3(x, 6.25, -18), Vector3(2.0, 0.6, 1.8), Color(0.35, 0.34, 0.32))
+	for p in [Vector3(-14, 3.5, -18), Vector3(14, 3.5, -18), Vector3(-15, 3.5, 7), Vector3(15, 3.5, 7)]:
+		_tower(p)
+	_box("بوابة القلعة", Vector3(0, 2.2, -17.2), Vector3(5, 4.4, 0.8), Color(0.22, 0.16, 0.12))
+	_box("طريق حجري", Vector3(0, -0.02, -7), Vector3(5, 0.12, 24), Color(0.48, 0.46, 0.4))
+	# راية السيطرة
+	flag_mesh = _box("راية القلعة", Vector3(0, 4.4, -13), Vector3(0.16, 3.2, 0.16), Color(0.24, 0.2, 0.16))
+	var banner := _box("قماش الراية", Vector3(0.85, 5.3, -13), Vector3(1.7, 1.0, 0.12), Color(0.55, 0.12, 0.1))
+	flag_mesh = banner
+	_set_message("اهزم الحراس الثلاثة ثم اقترب من الراية داخل القلعة")
+
+func _tower(pos: Vector3) -> void:
+	_box("برج حجري", pos, Vector3(3.6, 8, 3.6), Color(0.42, 0.42, 0.4))
+	_box("قمة البرج", pos + Vector3(0, 4.2, 0), Vector3(4.2, 0.6, 4.2), Color(0.28, 0.3, 0.31))
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "المحارب"
+	add_child(player)
+	var body := _mesh_box(Vector3(0, 1.1, 0), Vector3(0.75, 1.2, 0.42), Color(0.12, 0.27, 0.43))
+	player.add_child(body)
+	var head := _mesh_sphere(Vector3(0, 1.95, 0), 0.34, Color(0.72, 0.49, 0.34))
+	player.add_child(head)
+	var helmet := _mesh_box(Vector3(0, 2.2, 0), Vector3(0.75, 0.22, 0.55), Color(0.72, 0.57, 0.25))
+	player.add_child(helmet)
+	var sword := _mesh_box(Vector3(0.62, 1.25, -0.1), Vector3(0.12, 1.25, 0.12), Color(0.78, 0.83, 0.88))
+	player.add_child(sword)
+	var hilt := _mesh_box(Vector3(0.62, 0.72, -0.1), Vector3(0.42, 0.13, 0.18), Color(0.35, 0.18, 0.08))
+	player.add_child(hilt)
+	var collider := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.42
+	capsule.height = 2.2
+	collider.shape = capsule
+	collider.position.y = 1.1
+	player.add_child(collider)
+	player.position = Vector3(0, 0, 8)
+
+func _build_enemies() -> void:
+	for z in [0.0, -5.0, -10.0]:
+		var enemy := CharacterBody3D.new()
+		enemy.name = "حارس القلعة"
+		add_child(enemy)
+		enemy.position = Vector3(randf_range(-5, 5), 0, z)
+		enemy.set_meta("alive", true)
+		enemy.set_meta("hp", 2)
+		enemy.add_child(_mesh_box(Vector3(0, 1.0, 0), Vector3(0.8, 1.2, 0.5), Color(0.55, 0.13, 0.12)))
+		enemy.add_child(_mesh_sphere(Vector3(0, 1.85, 0), 0.32, Color(0.68, 0.45, 0.32)))
+		enemy.add_child(_mesh_box(Vector3(0, 2.08, 0), Vector3(0.8, 0.2, 0.6), Color(0.25, 0.25, 0.28)))
+		var collider := CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.42
+		capsule.height = 2.1
+		collider.shape = capsule
+		collider.position.y = 1.0
+		enemy.add_child(collider)
+		enemies.append(enemy)
+
+func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
+	var distance := enemy.global_position.distance_to(player.global_position)
+	if distance < 10.0 and distance > 1.8:
+		var dir := (player.global_position - enemy.global_position).normalized()
+		enemy.velocity.x = dir.x * 1.5
+		enemy.velocity.z = dir.z * 1.5
+		enemy.move_and_slide()
+	elif distance <= 1.8:
+		enemy.velocity.x = 0
+		enemy.velocity.z = 0
+
+func _try_attack() -> void:
+	if attack_cooldown > 0.0 or player == null:
+		return
+	attack_cooldown = 0.55
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
+			if player.global_position.distance_to(enemy.global_position) < 3.0:
+				var hp: int = int(enemy.get_meta("hp")) - 1
+				enemy.set_meta("hp", hp)
+				if hp <= 0:
+					enemy.set_meta("alive", false)
+					enemy.queue_free()
+					_set_message("أسقطت أحد حراس القلعة!")
+				else:
+					enemy.scale *= 0.88
+					_set_message("ضربة ناجحة! تابع الهجوم")
+				break
+
+func _all_enemies_defeated() -> bool:
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
+			return false
+	return true
+
+func _build_camera() -> void:
+	camera_pivot = Node3D.new()
+	add_child(camera_pivot)
+	camera_pivot.position = Vector3(0, 2, 0)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 5.5, 10)
+	camera.rotation_degrees = Vector3(-20, 0, 0)
+	camera.current = true
+	camera_pivot.add_child(camera)
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := VBoxContainer.new()
+	panel.position = Vector2(18, 16)
+	layer.add_child(panel)
+	health_label = Label.new()
+	health_label.text = "المحارب الأسطوري"
+	health_label.add_theme_font_size_override("font_size", 24)
+	panel.add_child(health_label)
+	message_label = Label.new()
+	message_label.text = "اقتحم القلعة!"
+	message_label.add_theme_font_size_override("font_size", 18)
+	panel.add_child(message_label)
+	var controls := HBoxContainer.new()
+	controls.anchor_left = 0.0
+	controls.anchor_top = 1.0
+	controls.anchor_right = 1.0
+	controls.anchor_bottom = 1.0
+	controls.offset_left = 18
+	controls.offset_top = -100
+	controls.offset_right = -18
+	controls.offset_bottom = -18
+	controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	layer.add_child(controls)
+	_add_button(controls, "◀", func(): move_axis = -1.0, func(): move_axis = 0.0)
+	_add_button(controls, "▶", func(): move_axis = 1.0, func(): move_axis = 0.0)
+	_add_button(controls, "قفز", func(): jump_requested = true, func(): pass)
+	_add_button(controls, "⚔ هجوم", func(): attack_requested = true, func(): pass)
+
+func _add_button(parent: Control, title: String, down: Callable, up: Callable) -> void:
+	var button := Button.new()
+	button.text = title
+	button.custom_minimum_size = Vector2(125, 76)
+	button.add_theme_font_size_override("font_size", 22)
+	parent.add_child(button)
+	button.button_down.connect(down)
+	button.button_up.connect(up)
+
+func _update_hud() -> void:
+	if health_label:
+		health_label.text = "❤️ صحة المحارب: %d" % health
+	if message_label and not captured and _all_enemies_defeated():
+		message_label.text = "كل الحراس سقطوا! اقترب من راية القلعة."
+
+func _set_message(text: String) -> void:
+	if message_label:
+		message_label.text = text
+
+func _box(label: String, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.name = label
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	mesh.position = pos
+	mesh.material_override = _mat(color)
+	add_child(mesh)
+	return mesh
+
+func _mesh_box(pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	mesh.position = pos
+	mesh.material_override = _mat(color)
+	return mesh
+
+func _mesh_sphere(pos: Vector3, radius: float, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius = radius
+	shape.height = radius * 2.0
+	mesh.mesh = shape
+	mesh.position = pos
+	mesh.material_override = _mat(color)
+	return mesh
+
+func _mat(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.85
+	return material
