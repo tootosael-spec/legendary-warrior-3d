@@ -80,9 +80,9 @@ func _process(delta: float) -> void:
 	if is_instance_valid(camera_node):
 		if camera_shake_time > 0.0:
 			camera_shake_time = maxf(0.0, camera_shake_time - delta)
-			camera_node.position = Vector3(0, 5.5, 10) + Vector3(randf_range(-camera_shake_power, camera_shake_power), randf_range(-camera_shake_power, camera_shake_power), 0)
+			camera_node.position = Vector3(0, 4.5, 9.5) + Vector3(randf_range(-camera_shake_power, camera_shake_power), randf_range(-camera_shake_power, camera_shake_power), 0)
 		else:
-			camera_node.position = Vector3(0, 5.5, 10)
+			camera_node.position = Vector3(0, 4.5, 9.5)
 	if Input.is_action_just_pressed("ui_accept"):
 		jump_requested = true
 	if Input.is_key_pressed(KEY_J) or attack_requested:
@@ -187,8 +187,8 @@ func _forward_axis() -> float:
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = Sky.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.38, 0.52, 0.66)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.65, 0.72, 0.82)
 	environment.ambient_light_energy = 0.68
@@ -681,10 +681,10 @@ func _build_camera() -> void:
 	add_child(camera_pivot)
 	camera_pivot.position = Vector3(0, 2, 0)
 	camera_node = Camera3D.new()
-	camera_node.position = Vector3(0, 5.5, 10)
-	camera_node.rotation_degrees = Vector3(-20, 0, 0)
-	camera_node.current = true
+	camera_node.position = Vector3(0, 4.5, 9.5)
 	camera_pivot.add_child(camera_node)
+	camera_node.look_at(camera_pivot.to_global(Vector3(0, -0.2, -6.0)), Vector3.UP)
+	camera_node.make_current()
 
 func _build_audio() -> void:
 	sword_audio = AudioStreamPlayer.new()
