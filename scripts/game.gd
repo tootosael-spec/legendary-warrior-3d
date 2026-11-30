@@ -191,12 +191,22 @@ func _build_world() -> void:
 	environment.sky = Sky.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.65, 0.72, 0.82)
-	environment.ambient_light_energy = 0.8
+	environment.ambient_light_energy = 0.68
+	# تدرج لوني سينمائي وضباب جوي خفيف لزيادة عمق ساحة المعركة.
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.58, 0.63, 0.66)
+	environment.fog_density = 0.004
+	environment.fog_sky_affect = 0.25
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -30, 0)
-	sun.light_energy = 1.35
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 75.0
+	sun.light_angular_distance = 0.45
 	add_child(sun)
 	_box("أرض ساحة القلعتين", Vector3(0, -0.55, -20), Vector3(42, 1, 82), Color(0.32, 0.38, 0.27))
 	var ground_body := StaticBody3D.new()
@@ -807,5 +817,9 @@ func _mesh_sphere(pos: Vector3, radius: float, color: Color) -> MeshInstance3D:
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 0.85
+	# خامات مطفية أقرب للحجر والجلد والمعادن المعتّقة، مع لمعان محدود.
+	material.roughness = 0.92
+	material.metallic = 0.02
+	material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	material.disable_receive_shadows = false
 	return material
