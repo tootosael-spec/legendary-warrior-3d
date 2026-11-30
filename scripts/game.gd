@@ -29,6 +29,9 @@ var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
 var player_body_mesh: MeshInstance3D
 var walk_time := 0.0
+var shield_pivot: Node3D
+var shield_button_down := false
+var is_blocking := false
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -43,6 +46,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	is_blocking = shield_button_down or Input.is_key_pressed(KEY_K)
 	if is_instance_valid(camera_node):
 		if camera_shake_time > 0.0:
 			camera_shake_time = maxf(0.0, camera_shake_time - delta)
@@ -176,6 +180,13 @@ func _build_player() -> void:
 	player.add_child(_mesh_box(Vector3(0, 1.42, -0.23), Vector3(0.52, 0.42, 0.08), Color(0.78, 0.59, 0.22)))
 	left_arm_pivot = _make_limb_pivot(Vector3(-0.48, 1.55, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43))
 	player.add_child(left_arm_pivot)
+	shield_pivot = Node3D.new()
+	shield_pivot.position = Vector3(-0.58, 1.25, -0.32)
+	var shield_plate := _mesh_box(Vector3(0, 0, 0), Vector3(0.78, 1.0, 0.18), Color(0.18, 0.36, 0.55))
+	shield_pivot.add_child(shield_plate)
+	var shield_emblem := _mesh_box(Vector3(0, 0, -0.105), Vector3(0.28, 0.48, 0.035), Color(0.88, 0.68, 0.2))
+	shield_pivot.add_child(shield_emblem)
+	player.add_child(shield_pivot)
 	right_arm_pivot = _make_limb_pivot(Vector3(0.48, 1.55, 0), Vector3(0.22, 0.9, 0.28), Color(0.12, 0.27, 0.43))
 	player.add_child(right_arm_pivot)
 	left_leg_pivot = _make_limb_pivot(Vector3(-0.2, 0.7, 0), Vector3(0.24, 0.7, 0.3), Color(0.22, 0.24, 0.28))
@@ -265,6 +276,9 @@ func _animate_player(delta: float) -> void:
 		return
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	var moving := horizontal_speed > 0.25 and player.is_on_floor()
+	if is_instance_valid(shield_pivot):
+		shield_pivot.rotation.z = lerpf(shield_pivot.rotation.z, -0.42 if is_blocking else 0.0, delta * 12.0)
+		shield_pivot.position.z = lerpf(shield_pivot.position.z, -0.48 if is_blocking else -0.32, delta * 12.0)
 	if moving:
 		walk_time += delta * (10.0 if horizontal_speed > SPEED * 0.75 else 6.5)
 		var stride := sin(walk_time) * (0.62 if horizontal_speed > SPEED * 0.75 else 0.38)
@@ -294,11 +308,15 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 		enemy.velocity.z = 0
 		if attack_timer <= 0.0 and health > 0:
 			var incoming_damage := 20 if enemy.get_meta("boss", false) else 10
+			if is_blocking:
+				incoming_damage = maxi(1, int(ceil(float(incoming_damage) * 0.25)))
 			health = maxi(0, health - incoming_damage)
 			enemy.set_meta("attack_timer", 1.2)
 			_trigger_camera_shake(0.2, 0.22)
 			if health <= 0:
 				_set_message("سقط المحارب! اضغط إعادة المحاولة للبدء من جديد")
+			elif is_blocking:
+				_set_message("🛡 صدّيت الضربة! الدرع خفّض الضرر")
 			else:
 				_set_message("تعرضت لضربة! ابتعد عن الحراس")
 			_update_hud()
@@ -410,6 +428,7 @@ func _build_hud() -> void:
 	_add_button(controls, "▼", func(): forward_touch = -1.0, func(): forward_touch = 0.0)
 	_add_button(controls, "قفز", func(): jump_requested = true, func(): pass)
 	_add_button(controls, "⚔ هجوم", func(): attack_requested = true, func(): pass)
+	_add_button(controls, "🛡 صد", func(): shield_button_down = true, func(): shield_button_down = false)
 	_add_button(controls, "إعادة", func(): get_tree().reload_current_scene(), func(): pass)
 
 func _add_button(parent: Control, title: String, down: Callable, up: Callable) -> void:
