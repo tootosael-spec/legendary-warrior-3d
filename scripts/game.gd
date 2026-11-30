@@ -13,6 +13,9 @@ var jump_requested := false
 var attack_requested := false
 var health := 100
 var captured := false
+var boss_spawned := false
+var boss_defeated := false
+var second_flag_mesh: MeshInstance3D
 var flag_mesh: MeshInstance3D
 var sword_mesh: MeshInstance3D
 var sword_hilt: MeshInstance3D
@@ -38,7 +41,12 @@ func _process(delta: float) -> void:
 	if not captured and _all_enemies_defeated() and player.global_position.distance_to(Vector3(0, 0, -13)) < 4.0:
 		captured = true
 		flag_mesh.material_override = _mat(Color(0.95, 0.72, 0.12))
-		_set_message("🏆 سيطرت على القلعة! انتصار المحارب الأسطوري")
+		_set_message("🏰 سيطرت على القلعة الأولى! ظهر زعيم القلعة الثانية.")
+		_build_boss()
+	elif captured and boss_spawned and not boss_defeated and _all_enemies_defeated() and player.global_position.distance_to(Vector3(0, 0, -48)) < 4.0:
+		boss_defeated = true
+		second_flag_mesh.material_override = _mat(Color(0.95, 0.72, 0.12))
+		_set_message("👑 انتصار عظيم! سيطرت على القلعتين وهزمت الزعيم.")
 	_update_hud()
 
 func _physics_process(delta: float) -> void:
@@ -97,15 +105,15 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-48, -30, 0)
 	sun.light_energy = 1.35
 	add_child(sun)
-	_box("أرض ساحة القلعة", Vector3(0, -0.55, -5), Vector3(42, 1, 42), Color(0.32, 0.38, 0.27))
+	_box("أرض ساحة القلعتين", Vector3(0, -0.55, -20), Vector3(42, 1, 82), Color(0.32, 0.38, 0.27))
 	var ground_body := StaticBody3D.new()
 	ground_body.name = "تصادم أرضية الساحة"
 	add_child(ground_body)
 	var ground_collision := CollisionShape3D.new()
 	var ground_shape := BoxShape3D.new()
-	ground_shape.size = Vector3(42, 1, 42)
+	ground_shape.size = Vector3(42, 1, 82)
 	ground_collision.shape = ground_shape
-	ground_collision.position = Vector3(0, -0.55, -5)
+	ground_collision.position = Vector3(0, -0.55, -20)
 	ground_body.add_child(ground_collision)
 	# الجدران والأبراج والبوابة
 	_box("السور الخلفي", Vector3(0, 3, -18), Vector3(30, 6, 1.2), Color(0.48, 0.47, 0.43))
@@ -121,7 +129,17 @@ func _build_world() -> void:
 	flag_mesh = _box("راية القلعة", Vector3(0, 4.4, -13), Vector3(0.16, 3.2, 0.16), Color(0.24, 0.2, 0.16))
 	var banner := _box("قماش الراية", Vector3(0.85, 5.3, -13), Vector3(1.7, 1.0, 0.12), Color(0.55, 0.12, 0.1))
 	flag_mesh = banner
-	_set_message("اهزم الحراس الثلاثة ثم اقترب من الراية داخل القلعة")
+	# القلعة الثانية ومنطقة مواجهة الزعيم
+	_box("سور القلعة الثانية الخلفي", Vector3(0, 3, -56), Vector3(26, 6, 1.2), Color(0.36, 0.39, 0.46))
+	_box("سور القلعة الثانية الأيسر", Vector3(-13, 3, -43), Vector3(1.2, 6, 26), Color(0.36, 0.39, 0.46))
+	_box("سور القلعة الثانية الأيمن", Vector3(13, 3, -43), Vector3(1.2, 6, 26), Color(0.36, 0.39, 0.46))
+	_tower(Vector3(-12, 3.5, -55))
+	_tower(Vector3(12, 3.5, -55))
+	_box("بوابة القلعة الثانية", Vector3(0, 2.2, -55.2), Vector3(5, 4.4, 0.8), Color(0.18, 0.16, 0.22))
+	second_flag_mesh = _box("راية القلعة الثانية", Vector3(0, 4.4, -48), Vector3(0.16, 3.2, 0.16), Color(0.24, 0.2, 0.16))
+	var second_banner := _box("راية الزعيم", Vector3(0.85, 5.3, -48), Vector3(1.7, 1.0, 0.12), Color(0.25, 0.16, 0.55))
+	second_flag_mesh = second_banner
+	_set_message("اهزم الحراس الثلاثة ثم اقترب من راية القلعة الأولى")
 
 func _tower(pos: Vector3) -> void:
 	_box("برج حجري", pos, Vector3(3.6, 8, 3.6), Color(0.42, 0.42, 0.4))
@@ -155,6 +173,33 @@ func _build_player() -> void:
 	collider.position.y = 1.1
 	player.add_child(collider)
 	player.position = Vector3(0, 0, 8)
+
+func _build_boss() -> void:
+	if boss_spawned:
+		return
+	boss_spawned = true
+	var boss := CharacterBody3D.new()
+	boss.name = "زعيم القلعة الثانية"
+	add_child(boss)
+	boss.position = Vector3(0, 0, -39)
+	boss.scale = Vector3(1.65, 1.65, 1.65)
+	boss.set_meta("alive", true)
+	boss.set_meta("hp", 6)
+	boss.set_meta("attack_timer", 0.0)
+	boss.set_meta("boss", true)
+	boss.add_child(_mesh_box(Vector3(0, 1.0, 0), Vector3(0.9, 1.25, 0.55), Color(0.22, 0.12, 0.28)))
+	boss.add_child(_mesh_sphere(Vector3(0, 1.95, 0), 0.36, Color(0.66, 0.43, 0.31)))
+	boss.add_child(_mesh_box(Vector3(0, 2.25, 0), Vector3(0.95, 0.3, 0.65), Color(0.88, 0.62, 0.12)))
+	boss.add_child(_mesh_box(Vector3(0.68, 1.2, -0.1), Vector3(0.16, 1.5, 0.16), Color(0.88, 0.86, 0.72)))
+	var collider := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.48
+	capsule.height = 2.2
+	collider.shape = capsule
+	collider.position.y = 1.1
+	boss.add_child(collider)
+	enemies.append(boss)
+	_set_message("⚔ ظهر زعيم القلعة! يحتاج إلى ست ضربات لإسقاطه.")
 
 func _build_enemies() -> void:
 	for z in [0.0, -5.0, -10.0]:
@@ -192,7 +237,8 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 		enemy.velocity.x = 0
 		enemy.velocity.z = 0
 		if attack_timer <= 0.0 and health > 0:
-			health = maxi(0, health - 10)
+			var incoming_damage := 20 if enemy.get_meta("boss", false) else 10
+			health = maxi(0, health - incoming_damage)
 			enemy.set_meta("attack_timer", 1.2)
 			if health <= 0:
 				_set_message("سقط المحارب! اضغط إعادة المحاولة للبدء من جديد")
@@ -220,7 +266,10 @@ func _try_attack() -> void:
 				if hp <= 0:
 					enemy.set_meta("alive", false)
 					enemy.queue_free()
-					_set_message("أسقطت أحد حراس القلعة!")
+					if enemy.get_meta("boss", false):
+						_set_message("هزمت زعيم القلعة! توجه إلى الراية الثانية.")
+					else:
+						_set_message("أسقطت أحد حراس القلعة!")
 				else:
 					enemy.scale *= 0.88
 					_set_message("ضربة ناجحة! تابع الهجوم")
