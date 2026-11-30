@@ -8,6 +8,7 @@ on:
       - '**.gd'
       - '**.tscn'
       - '**.godot'
+      - 'project.godot'
       - 'export_presets.cfg'
       - '.github/workflows/android-demo.yml'
 
