@@ -7,6 +7,8 @@ var camera_pivot: Node3D
 var attack_cooldown := 0.0
 var message_label: Label
 var health_label: Label
+var stamina_label: Label
+var stamina_bar: ProgressBar
 var move_axis := 0.0
 var forward_touch := 0.0
 var jump_requested := false
@@ -32,6 +34,9 @@ var walk_time := 0.0
 var shield_pivot: Node3D
 var shield_button_down := false
 var is_blocking := false
+var stamina := 100.0
+var stamina_regen_delay := 0.0
+var block_exhausted := false
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -46,7 +51,20 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
-	is_blocking = shield_button_down or Input.is_key_pressed(KEY_K)
+	var wants_block := shield_button_down or Input.is_key_pressed(KEY_K)
+	if not wants_block:
+		block_exhausted = false
+	is_blocking = wants_block and stamina > 0.0 and not block_exhausted
+	if is_blocking:
+		stamina = maxf(0.0, stamina - 12.0 * delta)
+		stamina_regen_delay = 0.6
+		if stamina <= 0.0:
+			block_exhausted = true
+			is_blocking = false
+	else:
+		stamina_regen_delay = maxf(0.0, stamina_regen_delay - delta)
+		if not wants_block and stamina_regen_delay <= 0.0:
+			stamina = minf(100.0, stamina + 22.0 * delta)
 	if is_instance_valid(camera_node):
 		if camera_shake_time > 0.0:
 			camera_shake_time = maxf(0.0, camera_shake_time - delta)
@@ -324,6 +342,11 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 func _try_attack() -> void:
 	if attack_cooldown > 0.0 or player == null:
 		return
+	if stamina < 18.0:
+		_set_message("⚡ طاقتك لا تكفي للهجوم! انتظر حتى تستعيدها.")
+		return
+	stamina = maxf(0.0, stamina - 18.0)
+	stamina_regen_delay = 0.6
 	attack_cooldown = 0.55
 	_trigger_camera_shake(0.07, 0.10)
 	if is_instance_valid(sword_flash):
@@ -409,6 +432,17 @@ func _build_hud() -> void:
 	message_label.text = "اقتحم القلعة!"
 	message_label.add_theme_font_size_override("font_size", 18)
 	panel.add_child(message_label)
+	stamina_label = Label.new()
+	stamina_label.text = "⚡ طاقة المحارب"
+	stamina_label.add_theme_font_size_override("font_size", 16)
+	panel.add_child(stamina_label)
+	stamina_bar = ProgressBar.new()
+	stamina_bar.min_value = 0.0
+	stamina_bar.max_value = 100.0
+	stamina_bar.value = stamina
+	stamina_bar.show_percentage = false
+	stamina_bar.custom_minimum_size = Vector2(220, 16)
+	panel.add_child(stamina_bar)
 	var controls := GridContainer.new()
 	controls.columns = 4
 	controls.anchor_left = 0.5
@@ -443,6 +477,10 @@ func _add_button(parent: Control, title: String, down: Callable, up: Callable) -
 func _update_hud() -> void:
 	if health_label:
 		health_label.text = "❤️ صحة المحارب: %d" % health
+	if stamina_bar:
+		stamina_bar.value = stamina
+	if stamina_label:
+		stamina_label.text = "⚡ الطاقة: %d / 100" % int(round(stamina))
 	if message_label and not captured and _all_enemies_defeated():
 		message_label.text = "كل الحراس سقطوا! اقترب من راية القلعة."
 
