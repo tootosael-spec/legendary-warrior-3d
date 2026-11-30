@@ -40,6 +40,7 @@ var stamina_regen_delay := 0.0
 var block_exhausted := false
 var sword_audio: AudioStreamPlayer
 var shield_audio: AudioStreamPlayer
+var music_audio: AudioStreamPlayer
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_build_audio()
+	_start_battle_music()
 
 func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
@@ -435,6 +437,49 @@ func _build_audio() -> void:
 	shield_audio.volume_db = -5.0
 	shield_audio.stream = _make_sound_effect(0.32, 980.0, 520.0, 0.12)
 	add_child(shield_audio)
+
+func _start_battle_music() -> void:
+	music_audio = AudioStreamPlayer.new()
+	music_audio.name = "موسيقى المعركة الملحمية"
+	music_audio.volume_db = -19.0
+	music_audio.stream = _make_battle_music()
+	add_child(music_audio)
+	music_audio.play()
+
+func _make_battle_music() -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 8.0
+	var sample_count := int(sample_rate * duration)
+	var audio_data := PackedByteArray()
+	audio_data.resize(sample_count * 2)
+	var chord_roots := [110.0, 130.81, 146.83, 98.0]
+	var melody := [220.0, 261.63, 293.66, 261.63, 196.0, 220.0, 246.94, 220.0]
+	for i in range(sample_count):
+		var t := float(i) / float(sample_rate)
+		var chord_index := mini(3, int(t / 2.0))
+		var beat_index := int(t * 2.0) % 8
+		var root: float = chord_roots[chord_index]
+		var pad := sin(TAU * root * t) * 0.22
+		pad += sin(TAU * root * 1.5 * t) * 0.10
+		pad += sin(TAU * root * 2.0 * t) * 0.06
+		var beat_phase := fposmod(t, 0.5)
+		var note_envelope := exp(-beat_phase * 5.0)
+		var lead := sin(TAU * melody[beat_index] * t) * note_envelope * 0.13
+		var low_pulse := sin(TAU * (root * 0.5) * t) * exp(-beat_phase * 3.0) * 0.12
+		var edge_fade := minf(1.0, minf(t * 50.0, (duration - t) * 50.0))
+		var sample := clampf((pad + lead + low_pulse) * edge_fade, -1.0, 1.0)
+		var packed_sample := int(round(sample * 32767.0)) & 0xffff
+		audio_data[i * 2] = packed_sample & 0xff
+		audio_data[i * 2 + 1] = (packed_sample >> 8) & 0xff
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = audio_data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = sample_count
+	return stream
 
 func _make_sound_effect(duration: float, start_frequency: float, end_frequency: float, noise_amount: float) -> AudioStreamWAV:
 	var sample_rate := 22050
