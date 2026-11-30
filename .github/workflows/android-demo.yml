@@ -36,14 +36,23 @@ jobs:
       - name: Set up Godot 4.3.1 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
-          godot-version: 4.3.1
+          version: 4.3.1
           use-dotnet: false
-          export-templates: true
+          include-templates: true
+
+      - name: Configure Android export paths
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Import project resources
         run: godot --headless --editor --path . --quit
 
       - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ env.HOME }}/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/LegendaryWarrior-demo.apk
