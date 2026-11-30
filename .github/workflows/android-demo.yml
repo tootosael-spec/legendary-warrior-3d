@@ -37,10 +37,10 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Set up Godot 4.3.1 and export templates
+      - name: Set up Godot 4.5.1 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.3.1
+          version: 4.5.1
           use-dotnet: false
           include-templates: true
 
