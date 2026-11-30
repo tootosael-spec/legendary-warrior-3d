@@ -41,8 +41,14 @@ var block_exhausted := false
 var sword_audio: AudioStreamPlayer
 var shield_audio: AudioStreamPlayer
 var music_audio: AudioStreamPlayer
+var joystick_control: Control
+var joystick_knob: Panel
+var joystick_touch_index := -1
+var camera_touch_index := -1
+var run_button_down := false
 
 const SPEED := 6.0
+const RUN_SPEED := 9.0
 const JUMP_VELOCITY := 7.5
 const GRAVITY := 20.0
 
@@ -112,8 +118,9 @@ func _physics_process(delta: float) -> void:
 	right.y = 0
 	right = right.normalized()
 	var direction := (right * axis + forward * clampf(_forward_axis() + forward_touch, -1.0, 1.0)).normalized()
-	player.velocity.x = direction.x * SPEED
-	player.velocity.z = direction.z * SPEED
+	var current_speed := RUN_SPEED if run_button_down else SPEED
+	player.velocity.x = direction.x * current_speed
+	player.velocity.z = direction.z * current_speed
 	if direction.length() > 0.1:
 		player.rotation.y = atan2(-direction.x, -direction.z)
 	if not player.is_on_floor():
@@ -127,6 +134,47 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(enemy) and enemy.get_meta("alive", true):
 			_enemy_turn(enemy, delta)
 	camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.6, 0), 5.0 * delta)
+
+func _unhandled_input(event: InputEvent) -> void:
+	# سحب الإصبع في النصف العلوي الأيمن يدوّر الكاميرا دون التأثير على أزرار القتال.
+	var viewport_size := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if event.position.x > viewport_size.x * 0.45 and event.position.y < viewport_size.y * 0.72:
+				camera_touch_index = event.index
+		elif event.index == camera_touch_index:
+			camera_touch_index = -1
+	elif event is InputEventScreenDrag and event.index == camera_touch_index:
+		camera_pivot.rotation.y -= event.relative.x * 0.006
+		camera_node.rotation.x = clampf(camera_node.rotation.x - event.relative.y * 0.004, -1.05, -0.12)
+
+func _on_joystick_gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and joystick_touch_index == -1:
+			joystick_touch_index = event.index
+			_update_joystick(event.position)
+		elif not event.pressed and event.index == joystick_touch_index:
+			joystick_touch_index = -1
+			_reset_joystick()
+	elif event is InputEventScreenDrag and event.index == joystick_touch_index:
+		_update_joystick(event.position)
+
+func _update_joystick(pointer_position: Vector2) -> void:
+	if not is_instance_valid(joystick_control) or not is_instance_valid(joystick_knob):
+		return
+	var center := joystick_control.size * 0.5
+	var offset := pointer_position - center
+	if offset.length() > 54.0:
+		offset = offset.normalized() * 54.0
+	move_axis = clampf(offset.x / 54.0, -1.0, 1.0)
+	forward_touch = clampf(-offset.y / 54.0, -1.0, 1.0)
+	joystick_knob.position = center + offset - joystick_knob.size * 0.5
+
+func _reset_joystick() -> void:
+	move_axis = 0.0
+	forward_touch = 0.0
+	if is_instance_valid(joystick_knob) and is_instance_valid(joystick_control):
+		joystick_knob.position = (joystick_control.size - joystick_knob.size) * 0.5
 
 func _forward_axis() -> float:
 	var v := 0.0
@@ -545,32 +593,65 @@ func _build_hud() -> void:
 	stamina_background.bg_color = Color(0.12, 0.14, 0.18)
 	stamina_bar.add_theme_stylebox_override("background", stamina_background)
 	panel.add_child(stamina_bar)
+	# عصا تحكم تناظرية يسار الشاشة: حركة حرة في جميع الاتجاهات.
+	joystick_control = Control.new()
+	joystick_control.name = "عصا الحركة باللمس"
+	joystick_control.anchor_left = 0.0
+	joystick_control.anchor_top = 1.0
+	joystick_control.anchor_right = 0.0
+	joystick_control.anchor_bottom = 1.0
+	joystick_control.offset_left = 24
+	joystick_control.offset_top = -184
+	joystick_control.offset_right = 184
+	joystick_control.offset_bottom = -24
+	joystick_control.mouse_filter = Control.MOUSE_FILTER_STOP
+	joystick_control.gui_input.connect(_on_joystick_gui_input)
+	layer.add_child(joystick_control)
+	var joystick_base := Panel.new()
+	joystick_base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var base_style := StyleBoxFlat.new()
+	base_style.bg_color = Color(0.08, 0.12, 0.17, 0.48)
+	base_style.border_color = Color(0.78, 0.83, 0.88, 0.75)
+	base_style.set_border_width_all(3)
+	base_style.set_corner_radius_all(80)
+	joystick_base.add_theme_stylebox_override("panel", base_style)
+	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_control.add_child(joystick_base)
+	joystick_knob = Panel.new()
+	joystick_knob.size = Vector2(66, 66)
+	joystick_knob.position = Vector2(47, 47)
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = Color(0.72, 0.78, 0.84, 0.82)
+	knob_style.border_color = Color(1, 1, 1, 0.9)
+	knob_style.set_border_width_all(2)
+	knob_style.set_corner_radius_all(40)
+	joystick_knob.add_theme_stylebox_override("panel", knob_style)
+	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_control.add_child(joystick_knob)
+	# أزرار القتال على يمين الشاشة لتبقى بعيدة عن عصا الحركة.
 	var controls := GridContainer.new()
-	controls.columns = 4
-	controls.anchor_left = 0.5
+	controls.columns = 2
+	controls.anchor_left = 1.0
 	controls.anchor_top = 1.0
-	controls.anchor_right = 0.5
+	controls.anchor_right = 1.0
 	controls.anchor_bottom = 1.0
-	controls.offset_left = -176
-	controls.offset_top = -150
-	controls.offset_right = 176
+	controls.offset_left = -194
+	controls.offset_top = -148
+	controls.offset_right = -12
 	controls.offset_bottom = -12
 	controls.add_theme_constant_override("h_separation", 6)
 	controls.add_theme_constant_override("v_separation", 6)
 	layer.add_child(controls)
-	_add_button(controls, "◀", func(): move_axis = -1.0, func(): move_axis = 0.0)
-	_add_button(controls, "▶", func(): move_axis = 1.0, func(): move_axis = 0.0)
-	_add_button(controls, "▲", func(): forward_touch = 1.0, func(): forward_touch = 0.0)
-	_add_button(controls, "▼", func(): forward_touch = -1.0, func(): forward_touch = 0.0)
 	_add_button(controls, "قفز", func(): jump_requested = true, func(): pass)
 	_add_button(controls, "⚔ هجوم", func(): attack_requested = true, func(): pass)
 	_add_button(controls, "🛡 صد", func(): shield_button_down = true, func(): shield_button_down = false)
+	_add_button(controls, "ركض", func(): run_button_down = true, func(): run_button_down = false)
 	_add_button(controls, "إعادة", func(): get_tree().reload_current_scene(), func(): pass)
 
 func _add_button(parent: Control, title: String, down: Callable, up: Callable) -> void:
 	var button := Button.new()
 	button.text = title
-	button.custom_minimum_size = Vector2(82, 58)
+	button.custom_minimum_size = Vector2(86, 58)
 	button.add_theme_font_size_override("font_size", 22)
 	parent.add_child(button)
 	button.button_down.connect(down)
