@@ -92,6 +92,15 @@ func _build_world() -> void:
 	sun.light_energy = 1.35
 	add_child(sun)
 	_box("أرض ساحة القلعة", Vector3(0, -0.55, -5), Vector3(42, 1, 42), Color(0.32, 0.38, 0.27))
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "تصادم أرضية الساحة"
+	add_child(ground_body)
+	var ground_collision := CollisionShape3D.new()
+	var ground_shape := BoxShape3D.new()
+	ground_shape.size = Vector3(42, 1, 42)
+	ground_collision.shape = ground_shape
+	ground_collision.position = Vector3(0, -0.55, -5)
+	ground_body.add_child(ground_collision)
 	# الجدران والأبراج والبوابة
 	_box("السور الخلفي", Vector3(0, 3, -18), Vector3(30, 6, 1.2), Color(0.48, 0.47, 0.43))
 	_box("السور الأيسر", Vector3(-15, 3, -5), Vector3(1.2, 6, 26), Color(0.48, 0.47, 0.43))
