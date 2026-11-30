@@ -38,6 +38,8 @@ var is_blocking := false
 var stamina := 100.0
 var stamina_regen_delay := 0.0
 var block_exhausted := false
+var sword_audio: AudioStreamPlayer
+var shield_audio: AudioStreamPlayer
 
 const SPEED := 6.0
 const JUMP_VELOCITY := 7.5
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_build_enemies()
 	_build_camera()
 	_build_hud()
+	_build_audio()
 
 func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
@@ -329,6 +332,7 @@ func _enemy_turn(enemy: CharacterBody3D, delta: float) -> void:
 			var incoming_damage := 20 if enemy.get_meta("boss", false) else 10
 			if is_blocking:
 				incoming_damage = maxi(1, int(ceil(float(incoming_damage) * 0.25)))
+				_play_shield_sound()
 			health = maxi(0, health - incoming_damage)
 			enemy.set_meta("attack_timer", 1.2)
 			_trigger_camera_shake(0.2, 0.22)
@@ -349,6 +353,7 @@ func _try_attack() -> void:
 	stamina = maxf(0.0, stamina - 18.0)
 	stamina_regen_delay = 0.6
 	attack_cooldown = 0.55
+	_play_sword_sound()
 	_trigger_camera_shake(0.07, 0.10)
 	if is_instance_valid(sword_flash):
 		sword_flash.scale = Vector3.ZERO
@@ -418,6 +423,51 @@ func _build_camera() -> void:
 	camera_node.rotation_degrees = Vector3(-20, 0, 0)
 	camera_node.current = true
 	camera_pivot.add_child(camera_node)
+
+func _build_audio() -> void:
+	sword_audio = AudioStreamPlayer.new()
+	sword_audio.name = "صوت ضربة السيف"
+	sword_audio.volume_db = -7.0
+	sword_audio.stream = _make_sound_effect(0.28, 720.0, 170.0, 0.72)
+	add_child(sword_audio)
+	shield_audio = AudioStreamPlayer.new()
+	shield_audio.name = "صوت اصطدام الدرع"
+	shield_audio.volume_db = -5.0
+	shield_audio.stream = _make_sound_effect(0.32, 980.0, 520.0, 0.12)
+	add_child(shield_audio)
+
+func _make_sound_effect(duration: float, start_frequency: float, end_frequency: float, noise_amount: float) -> AudioStreamWAV:
+	var sample_rate := 22050
+	var sample_count := int(sample_rate * duration)
+	var audio_data := PackedByteArray()
+	audio_data.resize(sample_count * 2)
+	for i in range(sample_count):
+		var t := float(i) / float(sample_rate)
+		var progress := float(i) / float(maxi(1, sample_count - 1))
+		var frequency := lerpf(start_frequency, end_frequency, progress)
+		var envelope := minf(1.0, t * 35.0) * pow(1.0 - progress, 2.2)
+		var tone := sin(TAU * frequency * t) * (1.0 - noise_amount)
+		var noise := randf_range(-1.0, 1.0) * noise_amount
+		var sample := clampf((tone + noise) * envelope * 0.42, -1.0, 1.0)
+		var packed_sample := int(round(sample * 32767.0)) & 0xffff
+		audio_data[i * 2] = packed_sample & 0xff
+		audio_data[i * 2 + 1] = (packed_sample >> 8) & 0xff
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = audio_data
+	return stream
+
+func _play_sword_sound() -> void:
+	if is_instance_valid(sword_audio):
+		sword_audio.stop()
+		sword_audio.play()
+
+func _play_shield_sound() -> void:
+	if is_instance_valid(shield_audio):
+		shield_audio.stop()
+		shield_audio.play()
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
